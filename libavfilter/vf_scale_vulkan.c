@@ -173,6 +173,11 @@ static av_cold int init_filter(AVFilterContext *ctx, AVFrame *in)
         for (int y = 0; y < 3; y++)
             for (int x = 0; x < 3; x++)
                 s->opts.yuv_matrix[x][y] = tmp_mat[x][y];
+        /* BGRA and BGR0 are stored in RGBA images */
+        if (s->vkctx.input_format == AV_PIX_FMT_BGRA ||
+            s->vkctx.input_format == AV_PIX_FMT_BGR0)
+            for (int x = 0; x < 3; x++)
+                FFSWAP(float, s->opts.yuv_matrix[x][0], s->opts.yuv_matrix[x][2]);
         s->opts.yuv_matrix[3][3] = 1.0;
     }
 
@@ -322,6 +327,12 @@ fail:
     return err;
 }
 
+static int is_subsampled(enum AVPixelFormat fmt)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(fmt);
+    return desc->log2_chroma_w || desc->log2_chroma_h;
+}
+
 static int scale_vulkan_config_output(AVFilterLink *outlink)
 {
     int err;
@@ -366,7 +377,10 @@ static int scale_vulkan_config_output(AVFilterLink *outlink)
             return AVERROR_PATCHWELCOME;
         }
     } else if ((inlink->w == outlink->w || inlink->h == outlink->h) &&
-               (s->vkctx.input_format != s->vkctx.output_format)) {
+               (s->vkctx.input_format != s->vkctx.output_format) &&
+               /* swscale's Vulkan backend can't do subsampled formats yet */
+               !is_subsampled(s->vkctx.input_format) &&
+               !is_subsampled(s->vkctx.output_format)) {
         s->sws = sws_alloc_context();
         if (!s->sws)
             return AVERROR(ENOMEM);
