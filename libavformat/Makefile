@@ -49,6 +49,9 @@ include $(SRC_PATH)/libavformat/ogg/Makefile
 include $(SRC_PATH)/libavformat/vorbis/comment/Makefile
 OBJS-$(CONFIG_CBS_APV_LAVF)              += cbs_apv.o cbs.o
 OBJS-$(CONFIG_CBS_AV1_LAVF)              += cbs_av1.o cbs.o
+OBJS-$(CONFIG_CBS_H264_LAVF)             += cbs_h264.o cbs_h2645.o cbs_sei.o cbs.o
+OBJS-$(CONFIG_CBS_H265_LAVF)             += cbs_h265.o cbs_h2645.o cbs_sei.o cbs.o
+OBJS-$(CONFIG_CBS_VP9_LAVF)              += cbs_vp9.o cbs.o
 OBJS-$(CONFIG_ISO_MEDIA)                 += isom.o
 OBJS-$(CONFIG_ISO_WRITER)                += avc.o vvc.o
 OBJS-$(CONFIG_IAMFDEC)                   += iamf_reader.o iamf_parse.o iamf.o
@@ -758,8 +761,8 @@ SHLIBOBJS-$(CONFIG_MATROSKA_MUXER)       += opus_frame_duration_tab.o
 SHLIBOBJS-$(CONFIG_MOV_DEMUXER)          += ac3_channel_layout_tab.o \
                                             dca_sample_rate_tab.o \
                                             opus_frame_duration_tab.o
-SHLIBOBJS-$(CONFIG_MOV_MUXER)            += mpeg4audio_sample_rates.o \
-                                            mpegaudiotabs.o
+SHLIBOBJS-$(CONFIG_MOV_MUXER)            += dca_sample_rate_tab.o mpeg4audio_sample_rates.o \
+                                            mpegaudiotabs.o opus_frame_duration_tab.o
 SHLIBOBJS-$(CONFIG_MP3_MUXER)            += mpegaudiotabs.o
 SHLIBOBJS-$(CONFIG_MXF_MUXER)            += rangecoder_dec.o
 SHLIBOBJS-$(CONFIG_NUT_MUXER)            += mpegaudiotabs.o

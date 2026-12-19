@@ -1147,6 +1147,7 @@ SHLIBOBJS-$(CONFIG_PHM_ENCODER)        += float2half.o
 # General libavformat dependencies
 OBJS-$(CONFIG_FITS_DEMUXER)            += fits.o
 OBJS-$(CONFIG_MOV_DEMUXER)             += dca.o dca_sample_rate_tab.o
+OBJS-$(CONFIG_MOV_MUXER)               += dca.o dca_sample_rate_tab.o
 OBJS-$(CONFIG_TAK_DEMUXER)             += tak.o
 
 # libavformat dependencies for static builds
@@ -1210,6 +1211,8 @@ OBJS-$(CONFIG_LIBGSM_MS_DECODER)          += libgsmdec.o
 OBJS-$(CONFIG_LIBGSM_MS_ENCODER)          += libgsmenc.o
 OBJS-$(CONFIG_LIBILBC_DECODER)            += libilbc.o
 OBJS-$(CONFIG_LIBILBC_ENCODER)            += libilbc.o
+OBJS-$(CONFIG_LIBJXL_ANIM_DECODER)        += libjxldec.o libjxl.o
+OBJS-$(CONFIG_LIBJXL_ANIM_ENCODER)        += libjxlenc.o libjxl.o
 OBJS-$(CONFIG_LIBJXL_DECODER)             += libjxldec.o libjxl.o
 OBJS-$(CONFIG_LIBJXL_ENCODER)             += libjxlenc.o libjxl.o
 OBJS-$(CONFIG_LIBKVAZAAR_ENCODER)         += libkvazaar.o
