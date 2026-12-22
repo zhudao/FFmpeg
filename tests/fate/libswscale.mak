@@ -125,9 +125,11 @@ SWS_CPUFLAGS_NEON      := neon
 FATE_SWS_COVERAGE-yes                        += fate-sws-coverage-memcpy
 ifeq ($(ARCH_X86_64),yes)
 FATE_SWS_COVERAGE-$(HAVE_SSE4_EXTERNAL)      += fate-sws-coverage-x86-sse4
+ifeq ($(HAVE_FMA3_EXTERNAL),yes)
 FATE_SWS_COVERAGE-$(HAVE_AVX2_EXTERNAL)      += fate-sws-coverage-x86-avx2
 FATE_SWS_COVERAGE-$(HAVE_AVX512_EXTERNAL)    += fate-sws-coverage-x86-avx512
 FATE_SWS_COVERAGE-$(HAVE_AVX512ICL_EXTERNAL) += fate-sws-coverage-x86-avx512icl
+endif
 endif
 ifeq ($(ARCH_AARCH64),yes)
 FATE_SWS_COVERAGE-$(HAVE_NEON)               += fate-sws-coverage-aarch64-neon
@@ -186,6 +188,11 @@ FATE_LIBSWSCALE += fate-sws-rational64
 fate-sws-rational64: libswscale/tests/rational64$(EXESUF)
 fate-sws-rational64: CMD = run libswscale/tests/rational64$(EXESUF)
 fate-sws-rational64: CMP = null
+
+FATE_LIBSWSCALE += fate-sws-scaler-params
+fate-sws-scaler-params: libswscale/tests/swscale$(EXESUF)
+fate-sws-scaler-params: CMD = run libswscale/tests/swscale$(EXESUF) -v 16 -scaler_params 1
+fate-sws-scaler-params: CMP = null
 
 # Disable by default without int128 because it is too slow (several minutes)
 FATE_LIBSWSCALE-$(HAVE_INT128) += fate-sws-uops-entries-aarch64
