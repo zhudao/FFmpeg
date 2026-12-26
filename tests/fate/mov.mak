@@ -93,6 +93,13 @@ fate-ffprobe-show-groups-tmcd: CMD = run ffprobe$(PROGSSUF)$(EXESUF) -v error -s
     -show_entries stream_group=:stream_group_disposition=:stream_group_tags=:stream_group_components=:stream_group_stream_disposition=:stream_group_stream_tags=:stream_group_stream_side_data=:stream=index \
     -of compact $(TARGET_SAMPLES)/mov/fcp_export8-236.mov
 
+# The two-channel sample entry alone says nothing about the decoded layout.
+FATE_MOV_FFPROBE-$(call ALLYES, MOV_DEMUXER FILE_PROTOCOL) += fate-mov-aac-probe-free-channels
+fate-mov-aac-probe-free-channels: CMD = \
+    probe -v error -nofind_stream_info -select_streams a:0 -show_entries stream=channels -of compact $(TARGET_SAMPLES)/mov/440hz-10ms.m4a && \
+    probe -v error -nofind_stream_info -select_streams a:0 -show_entries stream=channels -of compact $(TARGET_SAMPLES)/aac/CT_DecoderCheck/sbr_bc-ps_bc.mp4 && \
+    probe -v error -nofind_stream_info -select_streams a:0 -show_entries stream=channels -of compact $(TARGET_SAMPLES)/aac/al22_chCfg0PCE_44.mp4
+
 FATE_MOV_FASTSTART = fate-mov-faststart-4gb-overflow \
 
 FATE_SAMPLES_FFMPEG += $(FATE_MOV-yes) $(FATE_MOV_REMUX-yes)
@@ -244,6 +251,24 @@ fate-mov-mime-codecstring: CMD = run ffprobe$(PROGSSUF)$(EXESUF) -show_entries s
 fate-mov-t35-cdsc-track: CMD = run ffprobe$(PROGSSUF)$(EXESUF) -show_entries stream_group=index,id,nb_streams,type:stream_group_stream=index,id,codec_name,codec_type,codec_tag_string,extradata_size $(TARGET_SAMPLES)/mov/mov-t35-cdsc-track.mp4
 
 fate-mov-t35-rndr-track: CMD = run ffprobe$(PROGSSUF)$(EXESUF) -show_entries stream_group=index,id,nb_streams,type:stream_group_stream=index,id,codec_name,codec_type,codec_tag_string,extradata_size $(TARGET_SAMPLES)/mov/mov-t35-rndr-track.mp4
+
+# QuickTime FLAC uses a version 1 or 2 sound description and dfLa inside wave.
+FATE_MOV_FFMPEG_FFPROBE-$(call ENCDEC, FLAC, MOV, LAVFI_INDEV AEVALSRC_FILTER ARESAMPLE_FILTER PCM_F64$(if $(filter yes,$(HAVE_BIGENDIAN)),BE,LE)_DECODER PCM_S16LE_ENCODER FRAMECRC_MUXER PIPE_PROTOCOL) += fate-mov-flac-stereo fate-mov-flac-multichannel fate-mov-flac-7.1
+fate-mov-flac-stereo: FLAC_SRC = 0.1*sin(440*2*PI*t)|0.2*sin(660*2*PI*t):s=48000
+fate-mov-flac-multichannel: FLAC_SRC = 0.1|0.2|0.3|0.4|0.5|0.6:c=FL+FR+FC+LFE+TFL+TFR:s=96000
+fate-mov-flac-7.1: FLAC_SRC = 0.1|0.2|0.3|0.4|0.5|0.6|0.7|0.8:c=7.1:s=48000
+fate-mov-flac-stereo fate-mov-flac-multichannel fate-mov-flac-7.1: CMD = transcode lavfi "aevalsrc=$(FLAC_SRC):d=0.1" mov \
+    "-auto_conversion_filters -c:a flac -sample_fmt s16" "-c:a pcm_s16le" \
+    "-show_entries stream=codec_name,codec_tag_string,sample_rate,channels,channel_layout,bits_per_raw_sample"
+
+FATE_MOV_FFMPEG_FFPROBE-$(call ENCDEC, FLAC, MP4 MOV, LAVFI_INDEV AEVALSRC_FILTER ARESAMPLE_FILTER PCM_F64$(if $(filter yes,$(HAVE_BIGENDIAN)),BE,LE)_DECODER PCM_S16LE_ENCODER FRAMECRC_MUXER PIPE_PROTOCOL) += fate-mov-mp4-flac
+fate-mov-mp4-flac: CMD = transcode lavfi "aevalsrc=0.1|0.2:s=48000:d=0.1" mp4 \
+    "-auto_conversion_filters -c:a flac -sample_fmt s16" "-c:a pcm_s16le" \
+    "-show_entries stream=codec_name,codec_tag_string,sample_rate,channels,channel_layout,bits_per_raw_sample"
+
+FATE_MOV_FFMPEG-$(call ENCDEC, FLAC, MOV, LAVFI_INDEV AEVALSRC_FILTER ARESAMPLE_FILTER PCM_F64$(if $(filter yes,$(HAVE_BIGENDIAN)),BE,LE)_DECODER PCM_S16LE_ENCODER FRAMECRC_MUXER PIPE_PROTOCOL) += fate-mov-flac-fragmented
+fate-mov-flac-fragmented: CMD = transcode lavfi "aevalsrc=0.1|0.2:s=96000:d=0.055" mov \
+    "-auto_conversion_filters -c:a flac -sample_fmt s16 -frame_size 1024 -frag_duration 12500" "-c:a pcm_s16le"
 
 # Without an edit list, the end of an Opus stream is trimmed by shortening the
 # last sample, here from 960 to 168.
@@ -913,6 +938,24 @@ fate-mov-mp4-mp3-strict: CMD = run_with_temp \
     "$(FFMPEG) -nostdin -v error -i $(TARGET_SAMPLES)/mpegaudio/packed_maindata.mp3.mp4 \
     -map 0:a:0 -c copy -strict strict -f mp4 -y" \
     "ffprobe$(PROGSSUF)$(EXESUF) -v error -show_entries stream=codec_tag_string -of csv=p=0" mp4
+
+# Check the format-specific tags and codec configuration in both directions.
+MOV_COPY_TAG = \
+    ffmpeg -i $(1) -c copy -y $(TARGET_PATH)/$(2).mov && \
+    probe -nofind_stream_info -show_entries stream=codec_tag_string,extradata_hash -show_data_hash md5 -of compact $(TARGET_PATH)/$(2).mov && \
+    ffmpeg -i $(TARGET_PATH)/$(2).mov -c copy -y $(TARGET_PATH)/$(2).mp4 && \
+    probe -nofind_stream_info -show_entries stream=codec_tag_string,extradata_hash -show_data_hash md5 -of compact $(TARGET_PATH)/$(2).mp4
+
+# This 1 kHz fixture loses 24 samples on remux independently of the tag.
+FATE_MOV_FFMPEG_FFPROBE_SAMPLES-$(call ALLYES, FILE_PROTOCOL MOV_DEMUXER MOV_MUXER MP4_MUXER) += fate-mov-opus-copy-tag
+fate-mov-opus-copy-tag: CLEANFILES = tests/data/fate/mov-opus-copy-tag.mov tests/data/fate/mov-opus-copy-tag.mp4
+fate-mov-opus-copy-tag: CMD = $(call MOV_COPY_TAG,$(TARGET_SAMPLES)/mov/opus-timescale1000-full.mp4,tests/data/fate/mov-opus-copy-tag)
+
+FATE_MOV_FFMPEG_FFPROBE-$(call ALLYES, FILE_PROTOCOL MOV_DEMUXER MOV_MUXER MP4_MUXER FLAC_ENCODER LAVFI_INDEV ANULLSRC_FILTER PCM_U8_DECODER ARESAMPLE_FILTER) += fate-mov-flac-copy-tag
+fate-mov-flac-copy-tag: CLEANFILES = tests/data/fate/mov-flac-copy-tag-in.mp4 tests/data/fate/mov-flac-copy-tag.mov tests/data/fate/mov-flac-copy-tag.mp4
+fate-mov-flac-copy-tag: CMD = \
+    ffmpeg -f lavfi -i anullsrc=r=48000:cl=stereo:d=0.1 -auto_conversion_filters -c:a flac -sample_fmt s16 -y $(TARGET_PATH)/tests/data/fate/mov-flac-copy-tag-in.mp4 && \
+    $(call MOV_COPY_TAG,$(TARGET_PATH)/tests/data/fate/mov-flac-copy-tag-in.mp4,tests/data/fate/mov-flac-copy-tag)
 
 # The 1080-line DV bitstream does not signal progressive frames: keep dvh2.
 FATE_MOV_FFMPEG_FFPROBE_SAMPLES-$(call ALLYES, FFMPEG FFPROBE MOV_MUXER MOV_DEMUXER FILE_PROTOCOL) += fate-mov-dv-tag-copy-1080p25
@@ -1632,6 +1675,21 @@ fate-mov-mp4-iamf-5_1_4: CMD = transcode wav $(SRC) mp4 "-auto_conversion_filter
   -/stream_group $(TARGET_PATH)/tests/data/streamgroups/mix_presentation-5_1_4 \
   -streamid 0:0 -streamid 1:1 -streamid 2:2 -streamid 3:3 -streamid 4:4 -streamid 5:5 -map [FRONT] -map [SIDE] -map [CENTER] -map [LFE] -map [TOP_FRONT] -map [TOP_BACK] -c:a flac -t 1" "-c:a copy -map 0" \
   "-show_entries stream_group=index,id,nb_streams,type:stream_group_components:stream_group_disposition:stream_group_tags:stream_group_stream=index,id:stream_group_stream_disposition"
+
+# The only IAMF substream and the video track both have ID 1. Check that
+# audio packets are not delivered on the video stream.
+FATE_MOV_FFMPEG_FFPROBE-$(call ALLYES, MOV_DEMUXER MP4_MUXER IAMFDEC IAMFENC FILE_PROTOCOL WAV_DEMUXER PCM_S16LE_DECODER RAWVIDEO_DEMUXER RAWVIDEO_DECODER MPEG4_ENCODER MPEG4_DECODER FLAC_ENCODER FLAC_DECODER) += fate-mov-mp4-iamf-stream-id-one
+fate-mov-mp4-iamf-stream-id-one: tests/data/mov-mp4-iamf-stream-id-one.mp4
+fate-mov-mp4-iamf-stream-id-one: CMD = probe -count_packets -show_entries stream=id,codec_name,nb_read_packets -of compact $(TARGET_PATH)/tests/data/mov-mp4-iamf-stream-id-one.mp4
+
+tests/data/mov-mp4-iamf-stream-id-one.mp4: TAG = GEN
+tests/data/mov-mp4-iamf-stream-id-one.mp4: tests/data/asynth-44100-2.wav tests/data/vsynth1.yuv ffmpeg$(PROGSSUF)$(EXESUF) | tests/data
+	$(M)$(TARGET_EXEC) $(TARGET_PATH)/ffmpeg$(PROGSSUF)$(EXESUF) -nostdin -v error -y -i $(TARGET_PATH)/$< \
+	    -f rawvideo -s 352x288 -pix_fmt yuv420p -i $(TARGET_PATH)/tests/data/vsynth1.yuv \
+	    -map 1:v -map 0:a -streamid 1:1 -c:v mpeg4 -c:a flac -frame_size:a 441 -t 0.04 \
+	    -stream_group type=iamf_audio_element:id=1:st=1,layer=ch_layout=stereo \
+	    -stream_group 'type=iamf_mix_presentation:id=2:stg=0,submix=parameter_id=100:parameter_rate=44100|element=stg=0:parameter_id=101:parameter_rate=44100|layout=sound_system=stereo' \
+	    $(TARGET_PATH)/$@
 
 # Test muxing an IAMF track alongside a video one, with video as the first track.
 tests/data/mov-mp4-iamf-7_1_4-video-first.mp4: TAG = GEN
